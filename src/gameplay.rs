@@ -1,12 +1,85 @@
+//! Gameplay systems: world setup, movement, spawning, combat, XP, and HUD updates.
+//!
+//! Bevy's ECS design is data-oriented:
+//! - **Components** live on entities (`Player`, `Enemy`, `Health`).
+//! - **Resources** are singleton state (`RunClock`, `AutoWeapon`).
+//! - **Systems** are plain functions that read/write components and resources.
+//! - **Schedules/system sets** decide when systems run.
+//!
+//! This module intentionally keeps systems explicit. A new Bevy user should be able to
+//! read each function as one world transformation: input changes the player transform,
+//! spawning creates enemies, projectiles damage enemies, and XP can change state.
+
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::model::*;
 
+/// Registers gameplay resources and systems.
+///
+/// Plugins are Bevy's normal feature boundary. `main.rs` installs this plugin instead
+/// of listing every gameplay system itself.
+pub(crate) struct GameplayPlugin;
+
+impl Plugin for GameplayPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<SpawnClock>()
+            .init_resource::<AutoWeapon>()
+            .init_resource::<RunClock>()
+            .init_resource::<Progression>()
+            .init_resource::<LevelUpChoices>()
+            .configure_sets(
+                Update,
+                (
+                    GameplaySet::Input,
+                    GameplaySet::Spawn,
+                    GameplaySet::Movement,
+                    GameplaySet::Combat,
+                    GameplaySet::Progression,
+                    GameplaySet::Presentation,
+                )
+                    .chain()
+                    .run_if(in_state(GameState::Playing)),
+            )
+            .add_systems(Startup, setup_camera)
+            .add_systems(OnEnter(GameState::Playing), setup_game_if_needed)
+            .add_systems(Update, pause_input.in_set(GameplaySet::Input))
+            .add_systems(Update, player_input.in_set(GameplaySet::Input))
+            .add_systems(Update, enemy_spawn.in_set(GameplaySet::Spawn))
+            .add_systems(Update, enemy_chase.in_set(GameplaySet::Movement))
+            .add_systems(Update, auto_weapon_fire.in_set(GameplaySet::Combat))
+            .add_systems(Update, projectile_movement.in_set(GameplaySet::Combat))
+            .add_systems(Update, projectile_hits.in_set(GameplaySet::Combat))
+            .add_systems(Update, contact_damage.in_set(GameplaySet::Combat))
+            .add_systems(Update, xp_pickup.in_set(GameplaySet::Progression))
+            .add_systems(Update, run_timer.in_set(GameplaySet::Progression))
+            .add_systems(Update, update_hud.in_set(GameplaySet::Presentation))
+            .add_systems(Update, camera_follow.in_set(GameplaySet::Presentation));
+    }
+}
+
+/// Ordered gameplay phases for the `Update` schedule while `GameState::Playing`.
+///
+/// System sets are useful teaching material because they make dependencies visible
+/// without forcing every system into one giant tuple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, SystemSet)]
+enum GameplaySet {
+    Input,
+    Spawn,
+    Movement,
+    Combat,
+    Progression,
+    Presentation,
+}
+
 pub(crate) fn setup_camera(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
+/// Creates a fresh run when entering `Playing` from title or restart.
+///
+/// The guard keeps pause/level-up resumes cheap: those states return to `Playing`, but
+/// the player still exists, so the run should not be reset.
 pub(crate) fn setup_game_if_needed(
     mut commands: Commands,
     players: Query<Entity, With<Player>>,
@@ -76,6 +149,10 @@ pub(crate) fn pause_input(
     }
 }
 
+/// Converts desktop keyboard input and a simple touch fallback into player movement.
+///
+/// This is intentionally direct instead of using an input-mapping crate. For a small
+/// learning project, seeing `ButtonInput<KeyCode>` in a system is more useful.
 pub(crate) fn player_input(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -126,6 +203,10 @@ pub(crate) fn player_input(
         .clamp(-ARENA_HALF_SIZE, ARENA_HALF_SIZE);
 }
 
+/// Spawns enemies around the player with pressure increasing once per minute.
+///
+/// The entity cap is not just performance paranoia: bounded resource growth keeps the
+/// prototype predictable and avoids accidental runaway spawns while experimenting.
 pub(crate) fn enemy_spawn(
     mut commands: Commands,
     time: Res<Time>,
@@ -222,6 +303,10 @@ pub(crate) fn enemy_chase(
     }
 }
 
+/// Fires at the nearest enemy on a cooldown.
+///
+/// Auto-weapons are a good ECS example: the weapon settings are a resource, target data
+/// comes from enemy transforms, and each shot becomes a projectile entity.
 pub(crate) fn auto_weapon_fire(
     mut commands: Commands,
     time: Res<Time>,
@@ -294,6 +379,11 @@ pub(crate) fn projectile_movement(
     }
 }
 
+/// Applies projectile damage and turns dead enemies into XP gems.
+///
+/// Bevy `Commands` are deferred until later in the schedule. That means an entity queued
+/// for despawn can still appear in queries during this system. `dead_enemies` prevents
+/// queueing duplicate despawns for the same enemy in one frame.
 pub(crate) fn projectile_hits(
     mut commands: Commands,
     mut progression: ResMut<Progression>,
@@ -381,6 +471,10 @@ pub(crate) fn contact_damage(
     }
 }
 
+/// Picks up nearby gems and enters the `LevelUp` state when enough XP is collected.
+///
+/// Level-up is modeled as a game state so gameplay systems stop while the choice UI is
+/// active. That is simpler than scattering `if level_up_open` checks through systems.
 pub(crate) fn xp_pickup(
     mut commands: Commands,
     mut next_state: ResMut<NextState<GameState>>,
@@ -463,6 +557,10 @@ pub(crate) fn camera_follow(
     camera_transform.translation.y = player_transform.translation.y;
 }
 
+/// Despawns all entities that belong to the current run.
+///
+/// Marker components are the boring, reliable Bevy way to clean up a feature without
+/// storing entity IDs in a resource.
 pub(crate) fn cleanup_gameplay(
     commands: &mut Commands,
     query: &Query<Entity, With<GameplayEntity>>,

@@ -1,7 +1,36 @@
+//! UI and menu systems.
+//!
+//! This module demonstrates state-scoped UI. Each screen is spawned in an `OnEnter`
+//! schedule and despawned in the matching `OnExit` schedule. The pattern keeps UI
+//! lifetime local to the state that owns it.
+
 use bevy::prelude::*;
 
 use crate::gameplay::cleanup_gameplay;
 use crate::model::*;
+
+/// Registers screens and menu input for non-playing states.
+pub(crate) struct UiPlugin;
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(GameState::Title), setup_title)
+            .add_systems(Update, title_input.run_if(in_state(GameState::Title)))
+            .add_systems(OnExit(GameState::Title), cleanup_title)
+            .add_systems(OnEnter(GameState::Paused), setup_pause)
+            .add_systems(Update, pause_menu_input.run_if(in_state(GameState::Paused)))
+            .add_systems(OnExit(GameState::Paused), cleanup_pause)
+            .add_systems(OnEnter(GameState::LevelUp), setup_level_up)
+            .add_systems(Update, level_up_input.run_if(in_state(GameState::LevelUp)))
+            .add_systems(OnExit(GameState::LevelUp), cleanup_level_up)
+            .add_systems(OnEnter(GameState::GameOver), setup_game_over)
+            .add_systems(
+                Update,
+                game_over_input.run_if(in_state(GameState::GameOver)),
+            )
+            .add_systems(OnExit(GameState::GameOver), cleanup_game_over);
+    }
+}
 
 pub(crate) fn setup_title(mut commands: Commands) {
     commands.spawn((
@@ -88,6 +117,10 @@ pub(crate) fn cleanup_pause(mut commands: Commands, query: Query<Entity, With<Pa
     }
 }
 
+/// Opens the level-up screen and rotates through a tiny set of upgrade choices.
+///
+/// Real games usually data-drive upgrades. Here the rotation is kept in code so the
+/// mechanic is visible to someone learning ECS first.
 pub(crate) fn setup_level_up(
     mut commands: Commands,
     progression: Res<Progression>,
@@ -224,6 +257,10 @@ pub(crate) fn setup_game_over(
     ));
 }
 
+/// Handles run cleanup before moving to a new state.
+///
+/// State changes do not automatically remove gameplay entities. We explicitly clean up
+/// entities marked with `GameplayEntity` before restarting or returning to title.
 pub(crate) fn game_over_input(
     keys: Res<ButtonInput<KeyCode>>,
     mut commands: Commands,

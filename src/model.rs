@@ -1,5 +1,12 @@
+//! Shared ECS data types and tuning constants.
+//!
+//! A useful Bevy habit: keep components and resources mostly data-only. Behavior lives
+//! in systems. This makes it easier to answer "what data exists?" separately from
+//! "which systems change it?".
+
 use bevy::prelude::*;
 
+/// Half-width and half-height of the square arena in world units.
 pub(crate) const ARENA_HALF_SIZE: f32 = 620.0;
 pub(crate) const PLAYER_SPEED: f32 = 310.0;
 pub(crate) const PLAYER_RADIUS: f32 = 18.0;
@@ -9,10 +16,12 @@ pub(crate) const PROJECTILE_RADIUS: f32 = 6.0;
 pub(crate) const RUN_SECONDS: f32 = 300.0;
 pub(crate) const CONTACT_COOLDOWN: f32 = 0.65;
 pub(crate) const PICKUP_RADIUS: f32 = 34.0;
+/// Entity caps keep loops and memory growth bounded while tuning the game.
 pub(crate) const MAX_ENEMIES: usize = 130;
 pub(crate) const MAX_GEMS: usize = 220;
 pub(crate) const MAX_PROJECTILES: usize = 90;
 
+/// High-level app mode. Systems are attached to states instead of checking booleans.
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, States)]
 pub(crate) enum GameState {
     #[default]
@@ -23,9 +32,11 @@ pub(crate) enum GameState {
     GameOver,
 }
 
+/// Marker component for the single player entity.
 #[derive(Component)]
 pub(crate) struct Player;
 
+/// Enemy behavior data. Position still lives in Bevy's `Transform` component.
 #[derive(Component)]
 pub(crate) struct Enemy {
     pub(crate) speed: f32,
@@ -54,6 +65,7 @@ pub(crate) struct Projectile {
     pub(crate) damage: f32,
 }
 
+/// Marker for entities that should be removed when a run ends.
 #[derive(Component)]
 pub(crate) struct GameplayEntity;
 
@@ -98,6 +110,7 @@ impl Default for SpawnClock {
     }
 }
 
+/// Singleton weapon tuning for the player's current auto-attack.
 #[derive(Resource)]
 pub(crate) struct AutoWeapon {
     pub(crate) cooldown: Timer,
@@ -117,6 +130,7 @@ impl Default for AutoWeapon {
     }
 }
 
+/// Run-scoped XP and score state.
 #[derive(Resource)]
 pub(crate) struct Progression {
     pub(crate) level: u32,
@@ -157,6 +171,7 @@ impl Upgrade {
     }
 }
 
+/// Current upgrade choices plus upgrades that affect player movement/pickup range.
 #[derive(Resource)]
 pub(crate) struct LevelUpChoices {
     pub(crate) choices: [Upgrade; 3],
