@@ -301,8 +301,19 @@ pub(crate) fn projectile_hits(
     mut enemies: Query<(Entity, &Transform, &mut Health, &Enemy), With<Enemy>>,
     gems: Query<Entity, With<XpGem>>,
 ) {
+    let mut dead_enemies = Vec::with_capacity(MAX_ENEMIES);
+    let mut spawned_gems = 0;
+
     for (projectile_entity, projectile_transform, projectile) in &projectiles {
+        if projectile.lifetime.is_finished() {
+            continue;
+        }
+
         for (enemy_entity, enemy_transform, mut health, enemy) in &mut enemies {
+            if dead_enemies.contains(&enemy_entity) {
+                continue;
+            }
+
             let hit_distance = PROJECTILE_RADIUS + ENEMY_RADIUS;
             if projectile_transform
                 .translation
@@ -316,8 +327,10 @@ pub(crate) fn projectile_hits(
             health.current -= projectile.damage;
             commands.entity(projectile_entity).despawn();
             if health.current <= 0.0 {
+                dead_enemies.push(enemy_entity);
                 progression.enemies_defeated += 1;
-                if gems.iter().len() < MAX_GEMS {
+                if gems.iter().len() + spawned_gems < MAX_GEMS {
+                    spawned_gems += 1;
                     commands.spawn((
                         Sprite::from_color(
                             Color::srgb(0.35, 0.95, 0.85),
