@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "bevy": {
+      "source": "drsh4dow/skills",
+      "sourceType": "github",
+      "skillPath": "skills/bevy/SKILL.md",
+      "computedHash": "a34ee844aa8e49ef7de51141318856559a6205f4bdced51e3732149c2cfaa1e0"
+    }
+  }
+}
