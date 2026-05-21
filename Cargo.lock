@@ -341,7 +341,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "bevy-vs-clone"
+name = "bevy-survivors"
 version = "0.1.0"
 dependencies = [
  "bevy",
